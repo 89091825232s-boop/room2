@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Геймерская Бункер-Студия</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #0a0a0a;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            z-index: 100;
+            border: 1px solid #00ff88;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.3);
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #00ff88;
+        }
+        button {
+            display: block;
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 5px;
+            background: #1a1a1a;
+            color: white;
+            border: 1px solid #00ff88;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #00ff88;
+            color: black;
+            box-shadow: 0 0 10px #00ff88;
+        }
+        button.active {
+            background: #00ff88;
+            color: black;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            color: white;
+            font-size: 12px;
+            border: 1px solid #00ff88;
+        }
+        
+        /* GAME START UI */
+        #game-start-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-family: 'Arial Black', sans-serif;
+            font-size: 80px;
+            font-weight: 900;
+            color: #00ff88;
+            text-shadow: 
+                0 0 10px #00ff88,
+                0 0 20px #00ff88,
+                0 0 40px #00ff88,
+                0 0 80px #00ff88;
+            letter-spacing: 8px;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 200;
+            transition: opacity 0.5s ease-out;
+        }
+        
+        #game-start-overlay.active {
+            opacity: 1;
+            animation: gameStartPulse 2s ease-out;
+        }
+        
+        @keyframes gameStartPulse {
+            0% {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.5);
+            }
+            20% {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1.2);
+            }
+            40% {
+                transform: translate(-50%, -50%) scale(1);
+            }
+            80% {
+                opacity: 1;
+            }
+            100% {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+        
+        #hint {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            color: #00ff88;
+            font-size: 14px;
+            border: 1px solid #00ff88;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="controls">
+        <div class="control-group">
+            <h3>🏠 Видимость стен</h3>
+            <button id="showAll" class="active">Все стены</button>
+            <button id="showBack">Только задняя</button>
+            <button id="showFloor">Только пол</button>
+            <button id="showNone">Без стен</button>
+        </div>
+    </div>
+    
+    <div id="hint">
+        💡 Кликни по монитору!
+    </div>
+    
+    <div id="game-start-overlay">GAME START</div>
+    
+    <div id="info">
+        <strong>Управление:</strong><br>
+        🖱️ Левая кнопка + движение = Вращение<br>
+        🖱️ Колесико = Приближение/Отдаление<br>
+        🖱️ Правая кнопка + движение = Перемещение<br>
+        🎯 Клик по монитору = GAME START
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <script>
+        // Сцена
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a0f);
+        scene.fog = new THREE.Fog(0x0a0a0f, 20, 50);
+        
+        // Камера (изометрическая)
+        const aspect = window.innerWidth / window.innerHeight;
+        const d = 10;
+        const camera = new THREE.OrthographicCamera(-d * aspect, d * aspect, d, -d, 1, 1000);
+        camera.position.set(15, 15, 15);
+        camera.lookAt(0, 0, 0);
+        
+        // Рендерер
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        
+        // Контролы
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.screenSpacePanning = true;
+        controls.minDistance = 5;
+        controls.maxDistance = 30;
+        
+        // Свет (более тёмный, геймерский)
+        const ambientLight = new THREE.AmbientLight(0x404060, 0.4);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0x8080ff, 0.3);
+        directionalLight.position.set(10, 20, 10);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.camera.left = -20;
+        directionalLight.shadow.camera.right = 20;
+        directionalLight.shadow.camera.top = 20;
+        directionalLight.shadow.camera.bottom = -20;
+        scene.add(directionalLight);
+        
+        // Материалы
+        const wallMaterialDark = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, side: THREE.DoubleSide });
+        const wallMaterialAccent = new THREE.MeshStandardMaterial({ color: 0x16213e, side: THREE.DoubleSide });
+        const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
+        const furnitureMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+        const bedMaterial = new THREE.MeshStandardMaterial({ color: 0x0f3460 });
+        const deskMaterial = new THREE.MeshStandardMaterial({ color: 0x0a0a0a });
+        const computerMaterial = new THREE.MeshStandardMaterial({ color: 0x0f0f0f });
+        const mirrorFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8 });
+        const mirrorGlassMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x4488aa, 
+            metalness: 0.9, 
+            roughness: 0.1,
+            side: THREE.DoubleSide 
+        });
+        const treadmillMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+        const treadmillBeltMaterial = new THREE.MeshStandardMaterial({ color: 0x0a0a0a });
+        const potMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
+        const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x1a0f0a });
+        const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x0a4a0a });
+        const flowerNeonMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0xff00ff, 
+            emissive: 0xff00ff, 
+            emissiveIntensity: 0.3 
+        });
+        const beanBagMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a2e });
+        const guitarBodyMaterial = new THREE.MeshStandardMaterial({ color: 0x8b0000 });
+        const guitarNeckMaterial = new THREE.MeshStandardMaterial({ color: 0x3d2817 });
+        const skateboardDeckMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff88 });
+        const skateboardWheelMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        const shelfMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+        
+        // Группа для стен
+        const wallsGroup = new THREE.Group();
+        
+        // Пол
+        const floor = new THREE.Mesh(
+            new THREE.BoxGeometry(12, 0.2, 12),
+            floorMaterial
+        );
+        floor.position.y = -0.1;
+        floor.receiveShadow = true;
+        wallsGroup.add(floor);
+        
+        // Задняя стена
+        const backWall = new THREE.Mesh(
+            new THREE.BoxGeometry(12, 8, 0.2),
+            wallMaterialDark
+        );
+        backWall.position.set(0, 4, -6);
+        backWall.receiveShadow = true;
+        wallsGroup.add(backWall);
+        
+        // Левая стена
+        const leftWall = new THREE.Mesh(
+            new THREE.BoxGeometry(0.2, 8, 12),
+            wallMaterialAccent
+        );
+        leftWall.position.set(-6, 4, 0);
+        leftWall.receiveShadow = true;
+        wallsGroup.add(leftWall);
+        
+        // Правая стена
+        const rightWall = new THREE.Mesh(
+            new THREE.BoxGeometry(0.2, 8, 12),
+            wallMaterialAccent
+        );
+        rightWall.position.set(6, 4, 0);
+        rightWall.receiveShadow = true;
+        wallsGroup.add(rightWall);
+        
+        // Передняя стена (скрыта)
+        const frontWall = new THREE.Mesh(
+            new THREE.BoxGeometry(12, 8, 0.2),
+            wallMaterialDark
+        );
+        frontWall.position.set(0, 4, 6);
+        frontWall.visible = false;
+        wallsGroup.add(frontWall);
+        
+        scene.add(wallsGroup);
+        
+        // === КРОВАТЬ ===
+        const bedBase = new THREE.Mesh(
+            new THREE.BoxGeometry(3, 0.5, 5),
+            furnitureMaterial
+        );
+        bedBase.position.set(-3.5, 0.25, -3);
+        bedBase.castShadow = true;
+        bedBase.receiveShadow = true;
+        scene.add(bedBase);
+        
+        const mattress = new THREE.Mesh(
+            new THREE.BoxGeometry(2.8, 0.3, 4.8),
+            bedMaterial
+        );
+        mattress.position.set(-3.5, 0.65, -3);
+        mattress.castShadow = true;
+        scene.add(mattress);
+        
+        const pillow = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 0.3, 1),
+            new THREE.MeshStandardMaterial({ color: 0x1a1a2e })
+        );
+        pillow.position.set(-3.5, 0.95, -4.8);
+        pillow.castShadow = true;
+        scene.add(pillow);
+        
+        // === СТОЛ ===
+        const deskTop = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 0.2, 2),
+            deskMaterial
+        );
+        deskTop.position.set(2, 2, 0);
+        deskTop.castShadow = true;
+        deskTop.receiveShadow = true;
+        scene.add(deskTop);
+        
+        // Ножки стола
+        for (let i = 0; i < 4; i++) {
+            const leg = new THREE.Mesh(
+                new THREE.BoxGeometry(0.2, 2, 0.2),
+                deskMaterial
+            );
+            const x = i % 2 === 0 ? 0.2 : 3.8;
+            const z = i < 2 ? -0.8 : 0.8;
+            leg.position.set(x, 1, z);
+            leg.castShadow = true;
+            scene.add(leg);
+        }
+        
+        // === МОНИТОР (кликабельный) ===
+        const monitor = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 1.5, 0.1),
+            computerMaterial
+        );
+        monitor.position.set(2, 3, -0.5);
+        monitor.castShadow = true;
+        scene.add(monitor);
+        
+        const screen = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 1.3, 0.05),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x001a1a, 
+                emissive: 0x003333, 
+                emissiveIntensity: 0.2 
+            })
+        );
+        screen.position.set(2, 3, -0.45);
+        scene.add(screen);
+        
+        const keyboard = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.1, 0.5),
+            computerMaterial
+        );
+        keyboard.position.set(2, 2.15, 0.5);
+        keyboard.castShadow = true;
+        scene.add(keyboard);
+        
+        // === КРЕСЛО ===
+        const chairSeat = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.2, 1.5),
+            new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+        );
+        chairSeat.position.set(2, 1.2, 2);
+        chairSeat.castShadow = true;
+        scene.add(chairSeat);
+        
+        const chairBack = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 2, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+        );
+        chairBack.position.set(2, 2.2, 2.7);
+        chairBack.castShadow = true;
+        scene.add(chairBack);
+        
+        // === ШКАФ ===
+        const wardrobe = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 5, 1.5),
+            furnitureMaterial
+        );
+        wardrobe.position.set(-4.5, 2.5, 3);
+        wardrobe.castShadow = true;
+        wardrobe.receiveShadow = true;
+        scene.add(wardrobe);
+        
+        // === ПОЛКИ на задней стене ===
+        for (let i = 0; i < 3; i++) {
+            const shelf = new THREE.Mesh(
+                new THREE.BoxGeometry(2.5, 0.1, 0.5),
+                shelfMaterial
+            );
+            shelf.position.set(-3.5, 4 + i * 1.2, -5.7);
+            shelf.castShadow = true;
+            scene.add(shelf);
+            
+            // Фигурки/книги на полках
+            for (let j = 0; j < 3; j++) {
+                const item = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.3, 0.6, 0.3),
+                    new THREE.MeshStandardMaterial({ 
+                        color: new THREE.Color().setHSL(Math.random(), 0.7, 0.5)
+                    })
+                );
+                item.position.set(-4.2 + j * 0.7, 4.4 + i * 1.2, -5.7);
+                item.castShadow = true;
+                scene.add(item);
+            }
+        }
+        
+        // === ГЕЙМЕРСКИЕ ПЛАКАТЫ на стенах ===
+        // Плакат 1: на задней стене
+        const poster1 = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 2.5, 0.05),
+            new THREE.MeshStandardMaterial({ 
+                color: 0xff00ff, 
+                emissive: 0xff00ff, 
+                emissiveIntensity: 0.2 
+            })
+        );
+        poster1.position.set(1, 5, -5.85);
+        scene.add(poster1);
+        
+        // Плакат 2: на задней стене
+        const poster2 = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 2, 0.05),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x00ffff, 
+                emissive: 0x00ffff, 
+                emissiveIntensity: 0.2 
+            })
+        );
+        poster2.position.set(3.5, 5.5, -5.85);
+        scene.add(poster2);
+        
+        // Плакат 3: на левой стене
+        const poster3 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.05, 2.5, 1.8),
+            new THREE.MeshStandardMaterial({ 
+                color: 0xffff00, 
+                emissive: 0xffff00, 
+                emissiveIntensity: 0.2 
+            })
+        );
+        poster3.position.set(-5.85, 5, -2);
+        scene.add(poster3);
+        
+        // Ковер
+        const carpet = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 0.05, 3),
+            new THREE.MeshStandardMaterial({ color: 0x1a1a2e })
+        );
+        carpet.position.set(-2, 0.025, 0);
+        carpet.receiveShadow = true;
+        scene.add(carpet);
+        
+        // === ЗЕРКАЛО ===
+        const mirrorGroup = new THREE.Group();
+        
+        const mirrorFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(0.1, 3.5, 2),
+            mirrorFrameMaterial
+        );
+        mirrorFrame.castShadow = true;
+        mirrorGroup.add(mirrorFrame);
+        
+        const mirrorGlass = new THREE.Mesh(
+            new THREE.BoxGeometry(0.05, 3.2, 1.7),
+            mirrorGlassMaterial
+        );
+        mirrorGlass.position.x = 0.05;
+        mirrorGroup.add(mirrorGlass);
+        
+        mirrorGroup.position.set(5.85, 4, 2);
+        scene.add(mirrorGroup);
+        
+        // === БЕГОВАЯ ДОРОЖКА ===
+        const treadmillGroup = new THREE.Group();
+        
+        const treadmillBase = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 0.3, 4),
+            treadmillMaterial
+        );
+        treadmillBase.position.y = 0.15;
+        treadmillBase.castShadow = true;
+        treadmillBase.receiveShadow = true;
+        treadmillGroup.add(treadmillBase);
+        
+        const treadmillBelt = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.05, 3.6),
+            treadmillBeltMaterial
+        );
+        treadmillBelt.position.y = 0.33;
+        treadmillGroup.add(treadmillBelt);
+        
+        const treadmillFrontPost1 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.15, 3, 0.15),
+            treadmillMaterial
+        );
+        treadmillFrontPost1.position.set(-0.7, 1.5, -1.7);
+        treadmillFrontPost1.castShadow = true;
+        treadmillGroup.add(treadmillFrontPost1);
+        
+        const treadmillFrontPost2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.15, 3, 0.15),
+            treadmillMaterial
+        );
+        treadmillFrontPost2.position.set(0.7, 1.5, -1.7);
+        treadmillFrontPost2.castShadow = true;
+        treadmillGroup.add(treadmillFrontPost2);
+        
+        const treadmillTopBar = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.15, 0.15),
+            treadmillMaterial
+        );
+        treadmillTopBar.position.set(0, 3, -1.7);
+        treadmillTopBar.castShadow = true;
+        treadmillGroup.add(treadmillTopBar);
+        
+        const treadmillConsole = new THREE.Mesh(
+            new THREE.BoxGeometry(1.2, 0.8, 0.2),
+            treadmillMaterial
+        );
+        treadmillConsole.position.set(0, 2.5, -1.7);
+        treadmillConsole.castShadow = true;
+        treadmillGroup.add(treadmillConsole);
+        
+        const treadmillScreen = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 0.5, 0.05),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x00ff88, 
+                emissive: 0x00ff88, 
+                emissiveIntensity: 0.5 
+            })
+        );
+        treadmillScreen.position.set(0, 2.5, -1.58);
+        treadmillGroup.add(treadmillScreen);
+        
+        const treadmillHandleL = new THREE.Mesh(
+            new THREE.BoxGeometry(0.1, 0.1, 1.5),
+            treadmillMaterial
+        );
+        treadmillHandleL.position.set(-0.7, 2.2, -1);
+        treadmillHandleL.castShadow = true;
+        treadmillGroup.add(treadmillHandleL);
+        
+        const treadmillHandleR = new THREE.Mesh(
+            new THREE.BoxGeometry(0.1, 0.1, 1.5),
+            treadmillMaterial
+        );
+        treadmillHandleR.position.set(0.7, 2.2, -1);
+        treadmillHandleR.castShadow = true;
+        treadmillGroup.add(treadmillHandleR);
+        
+        treadmillGroup.position.set(3.5, 0, 3.5);
+        scene.add(treadmillGroup);
+        
+        // === КРЕСЛО-МЕШОК ===
+        const beanBag = new THREE.Mesh(
+            new THREE.SphereGeometry(1.2, 16, 16),
+            beanBagMaterial
+        );
+        beanBag.position.set(-3, 0.8, 3);
+        beanBag.scale.set(1, 0.7, 1);
+        beanBag.castShadow = true;
+        beanBag.receiveShadow = true;
+        scene.add(beanBag);
+        
+        // === ГИТАРА ===
+        const guitarGroup = new THREE.Group();
+        
+        // Корпус гитары
+        const guitarBody = new THREE.Mesh(
+            new THREE.SphereGeometry(0.5, 16, 16),
+            guitarBodyMaterial
+        );
+        guitarBody.scale.set(1, 0.3, 1.3);
+        guitarBody.castShadow = true;
+        guitarGroup.add(guitarBody);
+        
+        // Гриф
+        const guitarNeck = new THREE.Mesh(
+            new THREE.BoxGeometry(0.15, 0.1, 1.5),
+            guitarNeckMaterial
+        );
+        guitarNeck.position.set(0, 0, -1);
+        guitarNeck.castShadow = true;
+        guitarGroup.add(guitarNeck);
+        
+        // Головка грифа
+        const guitarHead = new THREE.Mesh(
+            new THREE.BoxGeometry(0.2, 0.1, 0.3),
+            guitarNeckMaterial
+        );
+        guitarHead.position.set(0, 0, -1.8);
+        guitarGroup.add(guitarHead);
+        
+        guitarGroup.position.set(-5, 0.5, -4);
+        guitarGroup.rotation.z = Math.PI / 6;
+        scene.add(guitarGroup);
+        
+        // === СКЕЙТБОРД ===
+        const skateboardGroup = new THREE.Group();
+        
+        // Дека
+        const skateboardDeck = new THREE.Mesh(
+            new THREE.BoxGeometry(0.6, 0.1, 2),
+            skateboardDeckMaterial
+        );
+        skateboardDeck.castShadow = true;
+        skateboardGroup.add(skateboardDeck);
+        
+        // Колёса
+        for (let i = 0; i < 4; i++) {
+            const wheel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.1, 0.1, 16),
+                skateboardWheelMaterial
+            );
+            wheel.rotation.z = Math.PI / 2;
+            const x = i % 2 === 0 ? -0.25 : 0.25;
+            const z = i < 2 ? -0.7 : 0.7;
+            wheel.position.set(x, -0.1, z);
+            skateboardGroup.add(wheel);
+        }
+        
+        skateboardGroup.position.set(5, 0.15, -3);
+        skateboardGroup.rotation.y = Math.PI / 4;
+        scene.add(skateboardGroup);
+        
+        // === ЦВЕТЫ ===
+        function createFlowerPot(x, y, z, flowerColor) {
+            const flowerGroup = new THREE.Group();
+            
+            const pot = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.4, 0.3, 0.6, 16),
+                potMaterial
+            );
+            pot.position.y = 0.3;
+            pot.castShadow = true;
+            flowerGroup.add(pot);
+            
+            const soil = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.38, 0.38, 0.05, 16),
+                soilMaterial
+            );
+            soil.position.y = 0.6;
+            flowerGroup.add(soil);
+            
+            const stem = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8),
+                leafMaterial
+            );
+            stem.position.y = 1;
+            stem.castShadow = true;
+            flowerGroup.add(stem);
+            
+            for (let i = 0; i < 5; i++) {
+                const leaf = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.2, 8, 8),
+                    leafMaterial
+                );
+                const angle = (i / 5) * Math.PI * 2;
+                leaf.position.set(
+                    Math.cos(angle) * 0.25,
+                    0.9 + Math.random() * 0.3,
+                    Math.sin(angle) * 0.25
+                );
+                leaf.scale.set(1, 0.7, 1);
+                leaf.castShadow = true;
+                flowerGroup.add(leaf);
+            }
+            
+            const flower = new THREE.Mesh(
+                new THREE.SphereGeometry(0.25, 12, 12),
+                flowerColor
+            );
+            flower.position.y = 1.4;
+            flower.castShadow = true;
+            flowerGroup.add(flower);
+            
+            flowerGroup.position.set(x, y, z);
+            return flowerGroup;
+        }
+        
+        const flower1 = createFlowerPot(0.5, 2.1, 0, flowerNeonMaterial);
+        scene.add(flower1);
+        
+        const flower2 = createFlowerPot(-5, 0, 2, flowerNeonMaterial);
+        flower2.scale.set(1.3, 1.3, 1.3);
+        scene.add(flower2);
+        
+        const flower3 = createFlowerPot(-1, 0, -5, flowerNeonMaterial);
+        flower3.scale.set(0.9, 0.9, 0.9);
+        scene.add(flower3);
+        
+        // === ЛАМПА ===
+        const lampBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3, 0.3, 0.1, 16),
+            computerMaterial
+        );
+        lampBase.position.set(3.5, 2.15, 0);
+        scene.add(lampBase);
+        
+        const lampArm = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.05, 0.05, 1, 8),
+            computerMaterial
+        );
+        lampArm.position.set(3.5, 2.7, 0);
+        scene.add(lampArm);
+        
+        const lampShade = new THREE.Mesh(
+            new THREE.ConeGeometry(0.4, 0.5, 16),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x00ff88, 
+                emissive: 0x00ff88, 
+                emissiveIntensity: 0.5 
+            })
+        );
+        lampShade.position.set(3.5, 3.3, 0);
+        scene.add(lampShade);
+        
+        // === RGB ЛЕНТА ЗА СТОЛОМ ===
+        const rgbStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 0.1, 0.1),
+            new THREE.MeshBasicMaterial({ 
+                color: 0xff00ff,
+                transparent: true,
+                opacity: 0.8
+            })
+        );
+        rgbStrip.position.set(2, 2.2, -1);
+        scene.add(rgbStrip);
+        
+        // Точечный свет от RGB ленты
+        const rgbLight = new THREE.PointLight(0xff00ff, 1, 5);
+        rgbLight.position.set(2, 2.5, -1);
+        scene.add(rgbLight);
+        
+        // === ИНТЕРАКТИВ: КЛИК ПО МОНИТОРУ ===
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let gameStartActive = false;
+        let gameStartTime = 0;
+        
+        renderer.domElement.addEventListener('click', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects([monitor, screen]);
+            
+            if (intersects.length > 0 && !gameStartActive) {
+                triggerGameStart();
+            }
+        });
+        
+        function triggerGameStart() {
+            gameStartActive = true;
+            gameStartTime = Date.now();
+            
+            // Показать UI надпись
+            const overlay = document.getElementById('game-start-overlay');
+            overlay.classList.add('active');
+            
+            // Убрать через 2.5 секунды
+            setTimeout(() => {
+                overlay.classList.remove('active');
+                gameStartActive = false;
+            }, 2500);
+        }
+        
+        // Управление видимостью стен
+        document.getElementById('showAll').addEventListener('click', function() {
+            wallsGroup.children.forEach(child => child.visible = true);
+            frontWall.visible = false;
+            updateButtons(this);
+        });
+        
+        document.getElementById('showBack').addEventListener('click', function() {
+            backWall.visible = true;
+            leftWall.visible = false;
+            rightWall.visible = false;
+            frontWall.visible = false;
+            floor.visible = true;
+            updateButtons(this);
+        });
+        
+        document.getElementById('showFloor').addEventListener('click', function() {
+            backWall.visible = false;
+            leftWall.visible = false;
+            rightWall.visible = false;
+            frontWall.visible = false;
+            floor.visible = true;
+            updateButtons(this);
+        });
+        
+        document.getElementById('showNone').addEventListener('click', function() {
+            wallsGroup.children.forEach(child => child.visible = false);
+            updateButtons(this);
+        });
+        
+        function updateButtons(activeButton) {
+            document.querySelectorAll('#controls button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            activeButton.classList.add('active');
+        }
+        
+        // Анимация
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            
+            const time = Date.now() * 0.001;
+            
+            // Пульсация RGB ленты
+            const hue = (time * 0.2) % 1;
+            const rgbColor = new THREE.Color().setHSL(hue, 1, 0.5);
+            rgbStrip.material.color = rgbColor;
+            rgbLight.color = rgbColor;
+            rgbLight.intensity = 1 + Math.sin(time * 3) * 0.5;
+            
+            // Пульсация экрана при GAME START
+            if (gameStartActive) {
+                const elapsed = (Date.now() - gameStartTime) * 0.001;
+                const pulse = Math.sin(elapsed * 10) * 0.5 + 0.5;
+                screen.material.emissive.setHSL(hue, 1, 0.5);
+                screen.material.emissiveIntensity = 0.5 + pulse * 1.5;
+            } else {
+                screen.material.emissive.setHex(0x003333);
+                screen.material.emissiveIntensity = 0.2;
+            }
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Обработка изменения размера окна
+        window.addEventListener('resize', () => {
+            const aspect = window.innerWidth / window.innerHeight;
+            camera.left = -d * aspect;
+            camera.right = d * aspect;
+            camera.top = d;
+            camera.bottom = -d;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        animate();
+    </script>
+</body>
+</html>
